@@ -17,6 +17,9 @@
 #include "sdkconfig.h"
 
 #include "bsp/board.h"
+#if CONFIG_ATCMD_ENABLE
+#include "atcmd/atcmd.h"
+#endif
 
 static const char *TAG = "app";
 
@@ -37,6 +40,9 @@ void app_main(void)
 
     ESP_ERROR_CHECK(bsp_board_init());
     bsp_print_info();
+#if CONFIG_ATCMD_ENABLE
+    ESP_ERROR_CHECK(atcmd_start());
+#endif
 
     BaseType_t ret = xTaskCreate(app_main_task, "app_main", CONFIG_MDK_APP_TASK_STACK_SIZE, NULL,
                                  CONFIG_MDK_APP_TASK_PRIORITY, NULL);

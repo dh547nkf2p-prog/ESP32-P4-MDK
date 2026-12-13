@@ -1,0 +1,4 @@
+version: "0.1.0"
+description: 串口AT命令通道
+dependencies:
+  idf: ">=6.1"

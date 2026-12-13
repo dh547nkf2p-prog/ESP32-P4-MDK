@@ -1,0 +1,65 @@
+menu "AT 命令模块"
+    config ATCMD_ENABLE
+        bool "启用 AT 命令模块"
+        default y
+        help
+            在指令串口上提供AT命令通道。关闭后组件不占用任何UART资源
+
+    if  ATCMD_ENABLE
+        config ATCMD_UART_PORT
+            int "UART 端口号"
+            range 0 5
+            default 0
+            help
+                0 = 与console/烧录同一个串口(默认);1~5为独立串口
+                选 0 时 AT 应答与日志共用一路，日志会自动加 '#' 前缀以便上位机过滤。
+
+        config ATCMD_TX_GPIO
+            int "TX 引脚 (-1 = 不改变当前配置)"
+            range -1 54
+            default -1
+            help
+                独立串口时必须指定。-1表示沿用IDF已配好的引脚。
+
+        config ATCMD_RX_GPIO
+            int "TX 引脚 (-1 = 不改变当前配置)"
+            range  -1 54
+            default -1
+
+        config ATCMD_BAUD
+            int "波特率"
+            range 9600 3000000
+            default 115200
+
+        config ATCMD_RX_BUF_SIZE
+            int "接收缓冲大小(字节)"
+            range 256 16384
+            default 2048
+
+        config ATCMD_LINE_MAX
+            int "单行最大长度(字节)"
+            range 64 1024
+            default 256
+            help
+                超过该长度的输入会被丢弃并返回ERROR
+
+        config ATCMD_LINE_TIMEOUT_MS
+            int "行内超时(毫秒, 0 = 关闭)"
+            range 0 5000
+            default 200
+            help
+                一行超过该时间没有新字节到达时, 丢弃这条残缺行并回 ERROR。
+
+        config ATCMD_TASK_STACK
+            int "AT 接收任务栈大小(字节)"
+            range 2048 16384
+            default 4096
+
+        config ATCMD_TASK_PRIO
+            int "AT 接收任务优先级"
+            range 1 20
+            default 5
+
+    endif   #ATCMD_ENABLE
+
+endmenu
