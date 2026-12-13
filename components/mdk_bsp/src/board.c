@@ -6,6 +6,7 @@
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -75,6 +76,13 @@ void bsp_print_info(void)
     ESP_LOGI(TAG, "app       : %s", bsp_app_version());
     ESP_LOGI(TAG, "free heap : %" PRIu32 " bytes, minimum %" PRIu32 " bytes", esp_get_free_heap_size(),
              esp_get_minimum_free_heap_size());
+#if CONFIG_SPIRAM
+    ESP_LOGI(TAG, "psram     : %u KiB total, %u KiB free",
+             (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+#else
+    ESP_LOGW(TAG, "psram     : not enabled (CONFIG_SPIRAM=n)");
+#endif
 #endif
 }
 
