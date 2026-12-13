@@ -1,0 +1,24 @@
+{
+    "idf.currentSetup": "E:\\esp\\.espressif\\v6.1.1\\esp-idf",
+    "idf.customExtraVars": {
+        "IDF_TARGET": "esp32p4",
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+    },
+    "idf.flashBaudRate": "115200",
+    "idf.openOcdConfigs": [
+        "board/esp32p4-builtin.cfg"
+    ],
+    "C_Cpp.intelliSenseEngine": "default",
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+    "files.associations": {
+        "*.h": "c",
+        "*.c": "c",
+        "CMakeLists.txt": "cmake",
+        "Kconfig*": "kconfig"
+    },
+    "files.trimTrailingWhitespace": true,
+    "files.insertFinalNewline": true,
+    "idf.flashType": "UART",
+    "idf.port": "COM7"
+}

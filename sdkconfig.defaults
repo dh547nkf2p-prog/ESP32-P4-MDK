@@ -1,6 +1,15 @@
-# This file was generated using idf.py save-defconfig or menuconfig [D] key. It can be edited manually.
-# Espressif IoT Development Framework (ESP-IDF) 6.1.1 Project Minimal Configuration
+# ESP32-P4-MDK 团队基线配置（入库，所有成员与 CI 共用）
 #
-# default:
+# 个人临时修改请用 idf.py menuconfig，改动只会落到 sdkconfig（本文件不入库）。
+# 修改本文件后需要 idf.py reconfigure；已存在于 sdkconfig 中的同名项不会被覆盖，
+# 必要时删除 sdkconfig 让它重新生成。
+
+# 目标芯片
 CONFIG_IDF_TARGET="esp32p4"
+
+# Flash：模组为 16 MB
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# 分区表：使用工程根目录下的 partitions.csv
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

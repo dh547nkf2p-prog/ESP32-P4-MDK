@@ -1,0 +1,11 @@
+# ESP32-P4-MDK 分区表（16 MB Flash）
+# 名称,     类型,  子类型,   偏移,      大小,       标志
+# 支持 A/B 双系统 OTA：factory 为出厂固件，ota_0 / ota_1 为升级槽位。
+# storage 用于文件系统（当前为 spiffs，改 fatfs 只需改 SubType 并启用对应组件）。
+nvs,        data,  nvs,      0x9000,    0x6000,
+otadata,    data,  ota,      0xf000,    0x2000,
+phy_init,   data,  phy,      0x11000,   0x1000,
+factory,    app,   factory,  0x20000,   0x400000,
+ota_0,      app,   ota_0,    0x420000,  0x400000,
+ota_1,      app,   ota_1,    0x820000,  0x400000,
+storage,    data,  spiffs,   0xC20000,  0x3E0000,

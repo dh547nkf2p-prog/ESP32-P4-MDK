@@ -1,0 +1,17 @@
+menu "MDK 应用配置"
+
+    config MDK_APP_TASK_STACK_SIZE
+        int "应用主任务栈大小（字节）"
+        range 2048 32768
+        default 4096
+        help
+            应用主任务的栈空间。加入网络、界面等模块后按需调大。
+
+    config MDK_APP_TASK_PRIORITY
+        int "应用主任务优先级"
+        range 1 20
+        default 5
+        help
+            FreeRTOS 任务优先级，数值越大优先级越高。
+
+endmenu

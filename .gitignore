@@ -1,7 +1,25 @@
-﻿build/
+# 构建产物
+build/
+build-*/
+
+# 本地配置（团队基线配置放 sdkconfig.defaults，必须入库）
 sdkconfig
 sdkconfig.old
+
+# 组件管理器下载目录（dependencies.lock 必须入库，本目录不入库）
 managed_components/
-.vscode/
+
+# Python
 __pycache__/
 *.pyc
+
+# IDE / 工具生成物
+.vscode/c_cpp_properties.json
+.vscode/compile_commands.json
+compile_commands.json
+.cache/
+
+# 系统杂项
+.DS_Store
+Thumbs.db
+*.swp

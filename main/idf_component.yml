@@ -1,0 +1,11 @@
+## main 组件的依赖清单
+##
+## 新增第三方组件的写法（取消注释后 idf.py build 会自动下载并写入 dependencies.lock）：
+##   espressif/esp_timer: "^1.0.0"
+##
+## 规则：
+##   - 版本写范围或精确版本，不要写 "*"
+##   - dependencies.lock 必须入库，managed_components/ 不入库
+
+dependencies:
+  idf: ">=6.1"

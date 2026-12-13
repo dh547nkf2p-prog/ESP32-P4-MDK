@@ -1,0 +1,15 @@
+menu "MDK 板级支持包"
+
+    config MDK_BSP_BOARD_NAME
+        string "板型名称"
+        default "esp32p4-mdk"
+        help
+            当前板子的名称，会打印到启动日志里，便于多板共用一套代码时确认目标板。
+
+    config MDK_BSP_PRINT_INFO_ON_BOOT
+        bool "启动时打印板级信息"
+        default y
+        help
+            在 bsp_print_info() 中输出芯片型号、Flash 大小、堆余量等信息。
+
+endmenu
