@@ -18,8 +18,10 @@ __pycache__/
 .vscode/compile_commands.json
 compile_commands.json
 .cache/
+.vscode/
 
 # 系统杂项
 .DS_Store
 Thumbs.db
 *.swp
+.clangd
