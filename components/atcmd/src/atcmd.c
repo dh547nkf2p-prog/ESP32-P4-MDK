@@ -1,31 +1,39 @@
 #include "atcmd/atcmd.h"
 
-#include <assert.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
+#include "esp_app_desc.h"
 #include "esp_check.h"
+#include "esp_chip_info.h"
 #include "esp_err.h"
+#include "esp_flash.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/projdefs.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
-#include "hal/uart_types.h"
-#include "portmacro.h"
 #include "sdkconfig.h"
-#include "soc/clk_tree_defs.h"
 
 #define ATCMD_PORT CONFIG_ATCMD_UART_PORT
+
+#define ATCMD_MAX_CMD 16
+#define ATCMD_MAX_ARGC 8
 
 static const char* TAG = "atcmd";
 
 static QueueHandle_t s_uart_queue;
 static bool s_started;
+
+static const atcmd_cmd_t* s_cmds[ATCMD_MAX_CMD];
+static size_t s_cmd_count;
 
 /* ---------------- 行重组 ---------------- */
 #define ATCMD_LINE_BUF CONFIG_ATCMD_LINE_MAX
@@ -33,39 +41,250 @@ static bool s_started;
 static char s_line[ATCMD_LINE_BUF];
 static size_t s_line_len;
 
-/* 一行拼好后进入这里：第 5 步会换成真正的解析器 */
-static void atcmd_on_line(const char *line)
+/* 输出 */
+static void atcmd_write_raw(const char* data, size_t len) { uart_write_bytes(ATCMD_PORT, data, len); }
+
+static void atcmd_reply_ok(void) { atcmd_write_raw("\r\nOK\r\n", 6); }
+
+static void atcmd_reply_error(void) { atcmd_write_raw("\r\nERROR\r\n", 9); }
+
+static void atcmd_reply(const char* fmt, ...) {
+    char buf[ATCMD_LINE_BUF];
+    va_list ap;
+
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (n <= 0) {
+        return;
+    }
+
+    if (n >= (int)sizeof(buf)) {
+        n = (int)sizeof(buf) - 1;
+    }
+
+    atcmd_write_raw("\r\n", 2);
+    atcmd_write_raw(buf, (size_t)n);
+    atcmd_write_raw("\r\n", 2);
+}
+
+/* 命令表 */
+esp_err_t atcmd_register(const atcmd_cmd_t *cmd)
 {
-    ESP_LOGI(TAG, "RX line: [%s]", line);
+    if (cmd == nullptr || cmd->name == nullptr || cmd->handler == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (s_cmd_count >= ATCMD_MAX_CMD) {
+        return ESP_ERR_NO_MEM;
+    }
+    s_cmds[s_cmd_count++] = cmd;
+    return ESP_OK;
+}
+
+static const atcmd_cmd_t* atcmd_find(const char* name) {
+    for (size_t i = 0; i < s_cmd_count; i++) {
+        if (strcasecmp(s_cmds[i]->name, name) == 0) {
+            return s_cmds[i];
+        }
+    }
+    return nullptr;
+}
+
+/* 按 , 切分参数 */
+static int atcmd_split(char* params, char* argv[], int max) {
+    int argc = 0;
+    if (params == nullptr || *params == '\0') {
+        return 0;
+    }
+
+    char* p = params;
+    for (;;) {
+        if (argc >= max) {
+            return -1;
+        }
+
+        argv[argc++] = p;
+        char* comma = strchr(p, ',');
+        if (comma == nullptr) {
+            break;
+        }
+        *comma = '\0';
+        p = comma + 1;
+    }
+    return argc;
+}
+
+/* 内置命令 */
+static esp_err_t cmd_gmr(atcmd_mode_t mode, int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
+    if (mode != ATCMD_MODE_EXEC) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const esp_app_desc_t* desc = esp_app_get_description();
+    atcmd_reply("+GMR: PROJ=%s", desc->project_name);
+    atcmd_reply("+GMR: VER=%s", desc->version);
+    atcmd_reply("+GMR: IDF=%s", desc->idf_ver);
+    return ESP_OK;
+}
+
+static esp_err_t cmd_info(atcmd_mode_t mode, int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
+    if (mode != ATCMD_MODE_QUERY) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+
+    uint32_t flash_size = 0;
+    esp_flash_get_size(nullptr, &flash_size);
+
+    atcmd_reply("+INFO: CHIP_REV=v%d.%d CORES=%d", (int)(chip.revision / 100), (int)(chip.revision % 100), chip.cores);
+    atcmd_reply("+INFO: FLASH=%uMB", (unsigned)(flash_size / (1024 * 1024)));
+    atcmd_reply("+INFO: HEAP_INT=%u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    atcmd_reply("+INFO: HEAP_PSRAM=%u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    return ESP_OK;
+}
+
+static esp_err_t cmd_log(atcmd_mode_t mode, int argc, char* argv[]) {
+    if (mode == ATCMD_MODE_QUERY) {
+        atcmd_reply("+LOG: %d", (int)esp_log_level_get("*"));
+        return ESP_OK;
+    }
+    if (mode == ATCMD_MODE_SET && argc == 1) {
+        int level = atoi(argv[0]);
+        if (level < 0 || level > 5) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        esp_log_level_set("*", (esp_log_level_t)level);
+        return ESP_OK;
+    }
+    return ESP_ERR_INVALID_ARG;
+}
+
+static esp_err_t cmd_help(atcmd_mode_t mode, int argc, char* argv[]) {
+    (void)mode;
+    (void)argc;
+    (void)argv;
+    for (size_t i = 0; i < s_cmd_count; i++) {
+        atcmd_reply("+HELP: AT%s - %s", s_cmds[i]->name, (s_cmds[i]->help != nullptr) ? s_cmds[i]->help : "");
+    }
+    return ESP_OK;
+}
+
+static const atcmd_cmd_t s_builtin[] = {
+    {"+GMR", cmd_gmr, "查询固件版本"},
+    {"+INFO", cmd_info, "查询芯片/Flash/内存: AT+INFO?"},
+    {"+LOG", cmd_log, "设置日志等级: AT+LOG=<0-5>, 查询: AT+LOG?"},
+    {"+HELP", cmd_help, "列出全部命令: AT+HELP?"},
+};
+
+/* 解析与分发 */
+static void atcmd_on_line(char* line) {
+    // ESP_LOGI(TAG, "RX line: [%s]", line);
+    char* p = line;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+
+    if (strncasecmp(p, "AT", 2) != 0) {
+        atcmd_reply_error();
+        return;
+    }
+
+    p += 2;
+    while (*p == ' ') {
+        p++;
+    }
+
+    if (*p == '\0') {
+        atcmd_reply_ok();
+        return;
+    }
+
+    if (*p != '+' && *p != '*') {
+        atcmd_reply_error();
+        return;
+    }
+
+    char* name = p;
+    char* q = p;
+    while (*q != '\0' && *q != '=' && *q != '?') {
+        q++;
+    }
+    char sep = *q;
+    *q = '\0';
+
+    atcmd_mode_t mode = ATCMD_MODE_EXEC;
+    char* params = nullptr;
+
+    if (sep == '=') {
+        params = q + 1;
+        size_t len = strlen(params);
+        while (len > 0 && (params[len - 1] == ' ' || params[len - 1] == '\t')) {
+            params[--len] = '\0';
+        }
+        if (strcmp(params, "?") == 0) {
+            mode = ATCMD_MODE_TEST;
+            params = nullptr;
+        } else {
+            mode = ATCMD_MODE_SET;
+        }
+    } else if (sep == '?') {
+        mode = ATCMD_MODE_QUERY;
+    }
+    /* 参数 只有SET模式下才有参数 */
+    char* argv[ATCMD_MAX_ARGC] = {0};
+    int argc = 0;
+    if (mode == ATCMD_MODE_SET) {
+        argc = atcmd_split(params, argv, ATCMD_MAX_ARGC);
+        if (argc < 0) {
+            atcmd_reply_error();
+            return;
+        }
+    }
+
+    const atcmd_cmd_t* cmd = atcmd_find(name);
+    if (cmd == nullptr) {
+        atcmd_reply_error();
+        return;
+    }
+
+    esp_err_t err = cmd->handler(mode, argc, argv);
+    if (err == ESP_OK) {
+        atcmd_reply_ok();
+        return;
+    } else {
+        atcmd_reply_error();
+    }
 }
 
 /* 逐字节状态机：不受数据分块方式影响 */
-static void atcmd_feed(const uint8_t *data, size_t len)
-{
+static void atcmd_feed(const uint8_t* data, size_t len) {
     for (size_t i = 0; i < len; i++) {
         char c = (char)data[i];
 
         if (c == '\r' || c == '\n') {
             if (s_line_len == 0) {
-                continue;                     /* 空行忽略：\r\n 会触发两次 */
+                continue; /* 空行忽略：\r\n 会触发两次 */
             }
             s_line[s_line_len] = '\0';
             atcmd_on_line(s_line);
             s_line_len = 0;
         } else if (c == '\b' || (uint8_t)c == 0x7F) {
             if (s_line_len > 0) {
-                s_line_len--;                 /* 退格 */
+                s_line_len--; /* 退格 */
             }
         } else if (s_line_len < ATCMD_LINE_BUF - 1) {
             s_line[s_line_len++] = c;
         } else {
-            s_line_len = 0;                   /* 超长：整行丢弃 */
+            s_line_len = 0; /* 超长：整行丢弃 */
         }
     }
 }
 
-static void atcmd_task(void *arg)
-{
+static void atcmd_task(void* arg) {
     (void)arg;
 
     uint8_t buf[128];
@@ -92,7 +311,7 @@ static void atcmd_task(void *arg)
         } else if (ev.type == UART_FIFO_OVF || ev.type == UART_BUFFER_FULL) {
             uart_flush_input(ATCMD_PORT);
             xQueueReset(s_uart_queue);
-            s_line_len = 0;                        /* ← 溢出后丢弃半行，否则污染下一条 */
+            s_line_len = 0; /* ← 溢出后丢弃半行，否则污染下一条 */
             ESP_LOGW(TAG, "uart overflow, flushed");
         }
     }
@@ -117,7 +336,8 @@ static esp_err_t atcmd_uart_init(void) {
     int rx = (CONFIG_ATCMD_RX_GPIO >= 0) ? CONFIG_ATCMD_RX_GPIO : UART_PIN_NO_CHANGE;
 
     if (tx != UART_PIN_NO_CHANGE || rx != UART_PIN_NO_CHANGE) {
-        ESP_RETURN_ON_ERROR(uart_set_pin(ATCMD_PORT, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE), TAG,"uart_set_pin failed");
+        ESP_RETURN_ON_ERROR(uart_set_pin(ATCMD_PORT, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE), TAG,
+                            "uart_set_pin failed");
     }
 
     /* AT就是console时，把stdio也切到UART驱动 */
@@ -132,19 +352,24 @@ static esp_err_t atcmd_uart_init(void) {
     return ESP_OK;
 }
 
-esp_err_t atcmd_start(void) {
+esp_err_t atcmd_start(void)
+{
     if (s_started) {
         return ESP_OK;
     }
 
     ESP_RETURN_ON_ERROR(atcmd_uart_init(), TAG, "uart init failed");
 
-    BaseType_t ret = xTaskCreate(atcmd_task, "atcmd", CONFIG_ATCMD_TASK_STACK, NULL, CONFIG_ATCMD_TASK_PRIO, NULL);
+    for (size_t i = 0; i < sizeof(s_builtin) / sizeof(s_builtin[0]); i++) {
+        atcmd_register(&s_builtin[i]);
+    }
+
+    BaseType_t ret = xTaskCreate(atcmd_task, "atcmd", CONFIG_ATCMD_TASK_STACK, nullptr, CONFIG_ATCMD_TASK_PRIO, NULL);
     if (ret != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
 
     s_started = true;
-    ESP_LOGI(TAG, "loopback ready on UART%d @ %d bps",ATCMD_PORT,CONFIG_ATCMD_BAUD);
+    ESP_LOGI(TAG, "AT channel ready on UART%d @ %d bps", ATCMD_PORT, CONFIG_ATCMD_BAUD);
     return ESP_OK;
 }
