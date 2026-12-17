@@ -5,6 +5,6 @@ dependencies:
     version: 6.1.1
 direct_dependencies:
 - idf
-manifest_hash: d736a06aa8ff9ad3856a8181b919469b6b8c3304bc25928597f90ad72b80b4b6
+manifest_hash: 493617f0da92a51f5e91d433011a9c58f06f1160baf75bb1fb132b2779165960
 target: esp32p4
 version: 3.0.0
