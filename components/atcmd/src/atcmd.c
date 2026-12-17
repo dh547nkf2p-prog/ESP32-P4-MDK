@@ -19,17 +19,19 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
 #define ATCMD_PORT CONFIG_ATCMD_UART_PORT
 
-#define ATCMD_MAX_CMD 16
+#define ATCMD_MAX_CMD 24
 #define ATCMD_MAX_ARGC 8
 
 static const char* TAG = "atcmd";
 
 static QueueHandle_t s_uart_queue;
+static SemaphoreHandle_t s_tx_mutex;
 static bool s_started;
 
 static const atcmd_cmd_t* s_cmds[ATCMD_MAX_CMD];
@@ -44,17 +46,38 @@ static size_t s_line_len;
 /* 输出 */
 static void atcmd_write_raw(const char* data, size_t len) { uart_write_bytes(ATCMD_PORT, data, len); }
 
-static void atcmd_reply_ok(void) { atcmd_write_raw("\r\nOK\r\n", 6); }
+static void atcmd_tx_lock(void)
+{
+    if (s_tx_mutex != NULL) {
+        xSemaphoreTake(s_tx_mutex, portMAX_DELAY);
+    }
+}
 
-static void atcmd_reply_error(void) { atcmd_write_raw("\r\nERROR\r\n", 9); }
+static void atcmd_tx_unlock(void)
+{
+    if (s_tx_mutex != NULL) {
+        xSemaphoreGive(s_tx_mutex);
+    }
+}
 
-static void atcmd_reply(const char* fmt, ...) {
+void atcmd_reply_ok(void)
+{
+    atcmd_tx_lock();
+    atcmd_write_raw("\r\nOK\r\n", 6);
+    atcmd_tx_unlock();
+}
+
+void atcmd_reply_error(void)
+{
+    atcmd_tx_lock();
+    atcmd_write_raw("\r\nERROR\r\n", 9);
+    atcmd_tx_unlock();
+}
+
+static void atcmd_reply_v(const char* fmt, va_list ap)
+{
     char buf[ATCMD_LINE_BUF];
-    va_list ap;
-
-    va_start(ap, fmt);
     int n = vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
     if (n <= 0) {
         return;
     }
@@ -63,9 +86,27 @@ static void atcmd_reply(const char* fmt, ...) {
         n = (int)sizeof(buf) - 1;
     }
 
+    atcmd_tx_lock();
     atcmd_write_raw("\r\n", 2);
     atcmd_write_raw(buf, (size_t)n);
     atcmd_write_raw("\r\n", 2);
+    atcmd_tx_unlock();
+}
+
+void atcmd_reply(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    atcmd_reply_v(fmt, ap);
+    va_end(ap);
+}
+
+void atcmd_urc(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    atcmd_reply_v(fmt, ap);
+    va_end(ap);
 }
 
 /* 命令表 */
@@ -73,6 +114,11 @@ esp_err_t atcmd_register(const atcmd_cmd_t *cmd)
 {
     if (cmd == nullptr || cmd->name == nullptr || cmd->handler == nullptr) {
         return ESP_ERR_INVALID_ARG;
+    }
+    for (size_t i = 0; i < s_cmd_count; i++) {
+        if (strcasecmp(s_cmds[i]->name, cmd->name) == 0) {
+            return ESP_ERR_INVALID_STATE;
+        }
     }
     if (s_cmd_count >= ATCMD_MAX_CMD) {
         return ESP_ERR_NO_MEM;
@@ -90,7 +136,7 @@ static const atcmd_cmd_t* atcmd_find(const char* name) {
     return nullptr;
 }
 
-/* 按 , 切分参数 */
+/* 按 , 切分参数，支持双引号包裹与 \" \\ 转义，保留空参数 */
 static int atcmd_split(char* params, char* argv[], int max) {
     int argc = 0;
     if (params == nullptr || *params == '\0') {
@@ -103,13 +149,43 @@ static int atcmd_split(char* params, char* argv[], int max) {
             return -1;
         }
 
-        argv[argc++] = p;
-        char* comma = strchr(p, ',');
-        if (comma == nullptr) {
+        char* dst = p;
+        char* w = dst;
+
+        if (*p == '"') {
+            p++;
+            while (*p != '\0' && *p != '"') {
+                if (*p == '\\' && (p[1] == '"' || p[1] == '\\')) {
+                    p++;
+                }
+                *w++ = *p++;
+            }
+            if (*p != '"') {
+                return -1;
+            }
+            p++;
+            if (*p != '\0' && *p != ',') {
+                return -1;
+            }
+        } else {
+            while (*p != '\0' && *p != ',') {
+                *w++ = *p++;
+            }
+        }
+        *w = '\0';
+        argv[argc++] = dst;
+
+        if (*p == '\0') {
             break;
         }
-        *comma = '\0';
-        p = comma + 1;
+        p++;
+        if (*p == '\0') {
+            if (argc >= max) {
+                return -1;
+            }
+            argv[argc++] = p;
+            break;
+        }
     }
     return argc;
 }
@@ -356,6 +432,13 @@ esp_err_t atcmd_start(void)
 {
     if (s_started) {
         return ESP_OK;
+    }
+
+    if (s_tx_mutex == NULL) {
+        s_tx_mutex = xSemaphoreCreateMutex();
+        if (s_tx_mutex == NULL) {
+            return ESP_ERR_NO_MEM;
+        }
     }
 
     ESP_RETURN_ON_ERROR(atcmd_uart_init(), TAG, "uart init failed");
