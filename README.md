@@ -58,3 +58,5 @@ ESP32-P4-MDK/
 5. 第三方组件通过 `idf_component.yml` 引入，禁止手工拷源码；版本写范围，不写 `*`。
 
 详细规则见 [docs/project-structure.md](docs/project-structure.md)（工程说明文档：每个文件的含义、构建链路、分层规则、排错手册）。
+
+Wi-Fi 模块（ESP-Hosted / syscfg / AT 指令 / 测试验收）设计见 [docs/wifi_module.md](docs/wifi_module.md)。
