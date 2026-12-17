@@ -7,6 +7,13 @@
 extern "C" {
 #endif
 
+/*公共输出接口*/
+void atcmd_reply(const char *fmt,...)__attribute__((format(printf,1,2)));
+void atcmd_reply_ok(void);
+void atcmd_reply_error(void);
+void atcmd_urc(const char *fmt,...)__attribute__((format(printf,1,2)));
+
+
 typedef enum {
     ATCMD_MODE_EXEC = 0,
     ATCMD_MODE_SET,

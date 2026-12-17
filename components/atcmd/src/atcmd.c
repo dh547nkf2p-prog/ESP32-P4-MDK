@@ -20,17 +20,19 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "sdkconfig.h"
 
 #define ATCMD_PORT CONFIG_ATCMD_UART_PORT
 
-#define ATCMD_MAX_CMD 16
+#define ATCMD_MAX_CMD 32
 #define ATCMD_MAX_ARGC 8
 
 static const char* TAG = "atcmd";
 
 static QueueHandle_t s_uart_queue;
 static bool s_started;
+static SemaphoreHandle_t s_tx_lock;    
 
 static const atcmd_cmd_t* s_cmds[ATCMD_MAX_CMD];
 static size_t s_cmd_count;
@@ -41,31 +43,52 @@ static size_t s_cmd_count;
 static char s_line[ATCMD_LINE_BUF];
 static size_t s_line_len;
 
-/* 输出 */
-static void atcmd_write_raw(const char* data, size_t len) { uart_write_bytes(ATCMD_PORT, data, len); }
+/*输出*/
+static void atcmd_write_raw(const char* data,size_t len)
+{
+	uart_write_bytes(ATCMD_PORT,data,len);
+}
+/*整段加锁*/
+static void atcmd_write_line(const char* buf,size_t n)
+{
+	xSemaphoreTake(s_tx_lock,portMAX_DELAY);
+	atcmd_write_raw("\r\n",2);
+	atcmd_write_raw(buf,n);
+	atcmd_write_raw("\r\n",2);
+	xSemaphoreGive(s_tx_lock);
+}
+void atcmd_reply_ok(void) {atcmd_write_line("OK",2);}
+void atcmd_reply_error(void) {atcmd_write_line("ERROR",5);}
 
-static void atcmd_reply_ok(void) { atcmd_write_raw("\r\nOK\r\n", 6); }
+static void atcmd_vreply(const char* fmt,va_list ap)
+{
+	char buf[ATCMD_LINE_BUF];
+	int n = vsnprintf(buf,sizeof(buf),fmt,ap);
+	if (n<=0)
+	{
+		return;
+	}
+	if (n>=(int)sizeof(buf))
+	{
+		n=(int)sizeof(buf)-1;
+	}
+	atcmd_write_line(buf,(size_t)n);
 
-static void atcmd_reply_error(void) { atcmd_write_raw("\r\nERROR\r\n", 9); }
-
-static void atcmd_reply(const char* fmt, ...) {
-    char buf[ATCMD_LINE_BUF];
-    va_list ap;
-
-    va_start(ap, fmt);
-    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    if (n <= 0) {
-        return;
-    }
-
-    if (n >= (int)sizeof(buf)) {
-        n = (int)sizeof(buf) - 1;
-    }
-
-    atcmd_write_raw("\r\n", 2);
-    atcmd_write_raw(buf, (size_t)n);
-    atcmd_write_raw("\r\n", 2);
+}
+void atcmd_reply(const char* fmt,...)
+{
+	va_list ap;
+	va_start(ap,fmt);
+	atcmd_vreply(fmt,ap);
+	va_end(ap);
+}
+/*异步上报*/
+void atcmd_urc(const char* fmt,...)
+{
+	va_list ap;
+	va_start(ap,fmt);
+	atcmd_vreply(fmt,ap);
+	va_end(ap);
 }
 
 /* 命令表 */
@@ -77,6 +100,18 @@ esp_err_t atcmd_register(const atcmd_cmd_t *cmd)
     if (s_cmd_count >= ATCMD_MAX_CMD) {
         return ESP_ERR_NO_MEM;
     }
+	for (size_t i = 0; i < s_cmd_count; i++)
+	{
+		if (strcasecmp(s_cmds[i]->name,cmd->name) == 0)
+		{
+			ESP_LOGE(TAG,"duplicate command:%s",cmd->name);
+			return ESP_ERR_INVALID_STATE;
+		}
+		
+	}
+	
+
+
     s_cmds[s_cmd_count++] = cmd;
     return ESP_OK;
 }
@@ -90,26 +125,55 @@ static const atcmd_cmd_t* atcmd_find(const char* name) {
     return nullptr;
 }
 
-/* 按 , 切分参数 */
-static int atcmd_split(char* params, char* argv[], int max) {
+/* 按 , 切分参数，支持 "..."、\"、\\、""；返回参数个数，格式错返回 -1 */
+static int atcmd_split(char* params, char* argv[], int max)
+{
     int argc = 0;
-    if (params == nullptr || *params == '\0') {
-        return 0;
-    }
-
     char* p = params;
-    for (;;) {
+
+    while (*p != '\0') {
+        while (*p == ' ') {                 
+            p++;
+        }
+        if (*p == '\0') {
+            break;
+        }
         if (argc >= max) {
             return -1;
         }
 
-        argv[argc++] = p;
-        char* comma = strchr(p, ',');
-        if (comma == nullptr) {
-            break;
+        char* out = p;
+        argv[argc++] = out;
+
+        if (*p == '"') {                     /* 引号包裹的参数 */
+            p++;
+            while (*p != '\0' && *p != '"') {
+                if (*p == '\\' && p[1] != '\0') {
+                    p++;                     /* 转义：跳过反斜杠，取下一个字符 */
+                }
+                *out++ = *p++;
+            }
+            if (*p != '"') {
+                return -1;                   /* 未闭合引号 */
+            }
+            p++;
+            if (*p != '\0' && *p != ',') {
+                return -1;                   /* 引号后面只能是逗号或结束 */
+            }
+            *out = '\0';
+            if (*p == ',') {
+                p++;
+            }
+        } else {                             /* 普通参数 */
+            while (*p != '\0' && *p != ',') {
+                *out++ = *p++;
+            }
+            char sep = *p;                   /* 先记住分隔符，再写 '\0' */
+            *out = '\0';
+            if (sep == ',') {
+                p++;
+            }
         }
-        *comma = '\0';
-        p = comma + 1;
     }
     return argc;
 }
@@ -270,6 +334,7 @@ static void atcmd_feed(const uint8_t* data, size_t len) {
                 continue; /* 空行忽略：\r\n 会触发两次 */
             }
             s_line[s_line_len] = '\0';
+			//ESP_LOGW(TAG, "line=[%s]", s_line);
             atcmd_on_line(s_line);
             s_line_len = 0;
         } else if (c == '\b' || (uint8_t)c == 0x7F) {
@@ -296,6 +361,7 @@ static void atcmd_task(void* arg) {
             s_line_len = 0;
             continue;
         }
+		//ESP_LOGW(TAG, "ev type=%d size=%u", (int)ev.type, (unsigned)ev.size);
 
         if (ev.type == UART_DATA) {
             size_t remaining = ev.size;
@@ -358,6 +424,16 @@ esp_err_t atcmd_start(void)
         return ESP_OK;
     }
 
+	if (s_tx_lock == NULL)
+	{
+		s_tx_lock = xSemaphoreCreateMutex();
+		if (s_tx_lock == NULL)
+		{
+			return ESP_ERR_NO_MEM;
+		}
+		
+	}
+	
     ESP_RETURN_ON_ERROR(atcmd_uart_init(), TAG, "uart init failed");
 
     for (size_t i = 0; i < sizeof(s_builtin) / sizeof(s_builtin[0]); i++) {
