@@ -1,0 +1,6 @@
+version: "0.1.0"
+description: Wi-Fi 管理（支持 STA / AP / APSTA 模式）
+dependencies:
+  idf: ">=6.1"
+  espressif/esp_wifi_remote: ">=1.6,<2.0"
+  espressif/esp_hosted: ">=2.12,<3.0"

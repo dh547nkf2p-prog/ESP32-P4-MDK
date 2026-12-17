@@ -1,0 +1,75 @@
+menu "Wi-Fi 管理(wifi_mgr)"
+
+    choice WIFI_MGR_MODE
+        prompt "Wi-Fi 工作模式"
+        default WIFI_MGR_MODE_STA
+
+        config WIFI_MGR_MODE_STA
+            bool "STA"
+
+        config WIFI_MGR_MODE_AP
+            bool "AP"
+
+        config WIFI_MGR_MODE_APSTA
+            bool "AP + STA"
+    endchoice
+
+    config WIFI_MGR_URC_ENABLE
+        bool "启用异步状态上报 (URC)"
+        default y
+        help
+            连接状态变化时通过当前 AT 通道输出 +WIFI: ... 通知。
+
+    config WIFI_MGR_RETRY_BASE_MS
+        int "STA 重连基础间隔(ms)"
+        range 100 60000
+        default 1000
+
+    config WIFI_MGR_RETRY_MAX_MS
+        int "STA 重连最大间隔(ms)"
+        range 100 300000
+        default 30000
+
+    config WIFI_MGR_RETRY_JITTER_PCT
+        int "STA 重连抖动百分比"
+        range 0 50
+        default 20
+
+    config WIFI_MGR_MAX_RETRY
+        int "STA 最大重连次数(0=无限)"
+        range 0 1000
+        default 0
+
+    config WIFI_MGR_SCAN_MAX_AP
+        int "扫描最大 AP 数量"
+        range 1 32
+        default 16
+
+    config WIFI_MGR_SCAN_TIMEOUT_MS
+        int "扫描超时(ms)"
+        range 1000 30000
+        default 8000
+
+    config WIFI_MGR_AP_SSID
+        string "SoftAP SSID"
+        depends on WIFI_MGR_MODE_AP || WIFI_MGR_MODE_APSTA
+        default "ESP32-P4-MDK"
+
+    config WIFI_MGR_AP_PASSWORD
+        string "SoftAP 密码（留空为开放网络）"
+        depends on WIFI_MGR_MODE_AP || WIFI_MGR_MODE_APSTA
+        default "12345678"
+
+    config WIFI_MGR_AP_CHANNEL
+        int "SoftAP 信道"
+        depends on WIFI_MGR_MODE_AP || WIFI_MGR_MODE_APSTA
+        range 1 13
+        default 1
+
+    config WIFI_MGR_AP_MAX_CONN
+        int "SoftAP 最大连接数"
+        depends on WIFI_MGR_MODE_AP || WIFI_MGR_MODE_APSTA
+        range 1 10
+        default 4
+
+endmenu
