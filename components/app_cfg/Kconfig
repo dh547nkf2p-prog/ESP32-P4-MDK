@@ -1,0 +1,13 @@
+menu "应用配置(app_cfg)"
+    config APP_CFG_PARTITION_LABEL
+        string "配置分区标签"
+        default "app_cfg"
+        help
+            存放应用运行期配置的 Flash 分区标签，需与 partitions.csv 中的名称一致。
+
+    config APP_CFG_VERIFY_READBACK
+        bool "保存后回读校验"
+        default y
+        help
+            写入配置后回读并逐字节比对，确认写入正确。
+endmenu

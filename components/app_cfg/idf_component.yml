@@ -1,0 +1,4 @@
+version: "0.1.0"
+description: 应用运行期配置管理（A/B 双槽持久化、CRC 校验、掉电安全）
+dependencies:
+  idf: ">=6.1"
