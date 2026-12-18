@@ -9,7 +9,9 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include "syscfg/syscfg.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -40,6 +42,12 @@ void app_main(void)
 
     ESP_ERROR_CHECK(bsp_board_init());
     bsp_print_info();
+
+	esp_err_t cfg_err = syscfg_init();          /* §7.1: 失败不阻塞启动 */
+    if (cfg_err != ESP_OK) {
+        ESP_LOGW(TAG, "syscfg_init failed: %s", esp_err_to_name(cfg_err));
+    }
+	
 #if CONFIG_ATCMD_ENABLE
     ESP_ERROR_CHECK(atcmd_start());
 #endif

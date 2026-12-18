@@ -1,0 +1,18 @@
+menu "系统配置(syscfg)"
+	config SYS_CFG_PARTITION_LABEL
+		string "syscfg 分区标签"
+		default "syscfg"
+
+	config SYS_CFG_VERIFY_READBACK
+		bool "写入后回读校验"
+		default y
+	
+	config SYS_CFG_DEFAULT_HOSTNAME
+		string "默认主机名"
+		default "esp32p4-mdk"
+
+	config SYS_CFG_DEFAULT_COUNTRY
+		string "默认国家码"
+		default "CN"
+
+endmenu
