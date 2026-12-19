@@ -1,0 +1,22 @@
+menu "音频管理(audio_mgr)"
+
+    config AUDIO_MGR_VOLUME
+        int "输出音量(0-100)"
+        range 0 100
+        default 100
+
+    config AUDIO_MGR_MIC_GAIN_DB
+        int "麦克风增益(dB)"
+        range 0 42
+        default 42
+        help
+            ES8311 ADC 麦克风增益，驱动会就近取档。太大削顶/噪声明显就调小。
+
+    config AUDIO_MGR_LOOPBACK_TEST
+        bool "开机进入回环测试模式(麦克风 -> 扬声器, 永久运行)"
+        default n
+        help
+            初始化完成后启动回环任务，把麦克风收到的声音一直送到扬声器，直到复位。
+            用于验证麦克风与喇叭通路。
+
+endmenu

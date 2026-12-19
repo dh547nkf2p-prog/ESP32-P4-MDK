@@ -13,6 +13,16 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 1.1.6
+  espressif/esp_codec_dev:
+    component_hash: df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.5.11
   espressif/esp_hosted:
     component_hash: 0dbfbec0c1cbb1bb854b16aa66457bb6b70debf677903134c769ef5874669803
     dependencies:
@@ -72,9 +82,10 @@ dependencies:
       type: idf
     version: 6.1.1
 direct_dependencies:
+- espressif/esp_codec_dev
 - espressif/esp_hosted
 - espressif/esp_wifi_remote
 - idf
-manifest_hash: 7de9a2fd096115ae570e6b9cb433fc5862cb1306adc8fcc89e9ccd7f64f61375
+manifest_hash: ab90317c2e29c40dd0995ac8333c4173cc23a2dd45c9d1f3ce6788cb23f1baee
 target: esp32p4
 version: 3.0.0

@@ -18,6 +18,7 @@
 #include "sdkconfig.h"
 
 #include "app_cfg/app_cfg.h"
+#include "audio_mgr/audio_mgr.h"
 #include "bsp/board.h"
 #if CONFIG_ATCMD_ENABLE
 #include "atcmd/atcmd.h"
@@ -65,6 +66,11 @@ void app_main(void) {
 #if CONFIG_ATCMD_ENABLE
     ESP_ERROR_CHECK(atcmd_start());
 #endif
+
+    esp_err_t audio_err = audio_mgr_init();
+    if (audio_err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init failed: %s", esp_err_to_name(audio_err));
+    }
 
     esp_err_t wifi_err = wifi_mgr_init();
     if (wifi_err == ESP_OK) {

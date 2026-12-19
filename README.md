@@ -40,7 +40,8 @@ ESP32-P4-MDK/
 │   ├── Kconfig.projbuild   # 应用级配置项
 │   └── idf_component.yml   # 应用依赖清单
 ├── components/             # 自研组件
-│   └── mdk_bsp/            # 板级支持包（引脚、外设初始化）
+│   ├── mdk_bsp/            # 板级支持包（引脚、外设初始化）
+│   └── audio_mgr/          # 音频管理（ES8311 麦克风 -> 扬声器回环）
 ├── managed_components/     # 组件管理器下载目录（不入库）
 ├── assets/                 # 原始图片/字体/UI 资源
 ├── docs/                   # 结构与开发约定、硬件文档
@@ -60,3 +61,7 @@ ESP32-P4-MDK/
 详细规则见 [docs/project-structure.md](docs/project-structure.md)（工程说明文档：每个文件的含义、构建链路、分层规则、排错手册）。
 
 Wi-Fi 模块（ESP-Hosted / syscfg / AT 指令 / 测试验收）设计见 [docs/wifi_module.md](docs/wifi_module.md)。
+
+音频模块（ES8311 + I2S / 回环测试 / 验证步骤）设计见 [docs/audio_module.md](docs/audio_module.md)。
+
+模块开发文档统一放 `docs/<模块>_module.md`，索引见 [docs/README.md](docs/README.md)。

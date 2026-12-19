@@ -1,0 +1,5 @@
+version: "0.1.0"
+description: ESP32-P4-MDK 音频管理（ES8311 播放/录音/回声、音量、AT 命令）
+dependencies:
+  idf: ">=6.1"
+  espressif/esp_codec_dev: "~1.5.0"
