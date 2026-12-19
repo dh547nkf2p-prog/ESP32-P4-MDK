@@ -1,0 +1,6 @@
+version: "0.1.0"
+description: Wi-Fi STA管理(配置持久化、状态机、重连、扫描、AT接口)
+dependencies:
+  idf: ">=6.1"
+  espressif/esp_wifi_remote: ">=1.6,<2.0"
+  espressif/esp_hosted: ">=2.12,<3.0"

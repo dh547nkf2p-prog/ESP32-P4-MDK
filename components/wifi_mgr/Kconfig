@@ -1,0 +1,51 @@
+menu "Wi-Fi管理(wifi_mgr)"
+
+	config WIFI_MGR_ENABLE
+		bool "启用Wi-Fi管理组件"
+		default y
+
+	if WIFI_MGR_ENABLE
+
+	config WIFI_MGR_ATCMD_ENABLE
+		bool "注册Wi-Fi AT命令"
+		default y
+		
+	config WIFI_MGR_URC_ENABLE
+		bool "允许异步 URC 输出"
+		default y
+
+	config WIFI_MGR_RETRY_BASE_MS
+		int "重连基础间隔(ms)"
+		default 10000
+
+	config WIFI_MGR_RETRY_MAX_MS
+		int "重连最大间隔(ms)"
+		default 3000
+
+	config WIFI_MGR_RETRY_JITTER_PCT
+		int "重连抖动百分比"
+		default 20
+	
+	config WIFI_MGR_MAX_RETRY
+		int "最大重试次数(0=无限)"
+		default 0
+	
+	config WIFI_MGR_SCAN_MAX_AP
+		int "扫描结果最大条数"
+		default 16
+
+	config WIFI_MGR_SCAN_TIMEOUT_MS
+		int "扫描超时(ms)"
+		default 8000
+
+	config WIFI_MGR_TASK_STACK
+		int "worker 任务栈(字节)"
+		default 4096
+
+	config WIFI_MGR_TASK_PRIO
+		int "worker 任务优先级"
+		default 5
+
+	endif
+
+endmenu
