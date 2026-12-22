@@ -20,6 +20,7 @@ typedef enum{
 	WIFI_CMD_DISCONNECT,
 	WIFI_CMD_STOP,
 	WIFI_CMD_RETRY,
+	WIFI_CMD_APPLY,
 }wifi_cmd_id_t;
 
 typedef struct {
@@ -30,10 +31,13 @@ typedef struct {
 ESP_EVENT_DEFINE_BASE(WIFI_MGR_EVENT);
 
 static SemaphoreHandle_t s_lock;
+static wifi_ap_record_t s_scan_recs[CONFIG_WIFI_MGR_SCAN_MAX_AP];
 static bool s_inited;
 static wifi_mgr_state_t s_state = WIFI_MGR_STATE_UNINIT;
 static wifi_mgr_status_t s_status;
 static esp_netif_t *s_sta_netif;
+
+static SemaphoreHandle_t s_scan_lock;
 
 static QueueHandle_t s_cmd_queue;
 static uint32_t s_retry_count;
@@ -253,6 +257,57 @@ static void do_stop(void)
 	
 }
 
+/*---worker里执行：把syscfg最新配置写到驱动->断开旧链接->让重连机制接手*/
+static void do_apply(void)
+{
+	syscfg_wifi_t cfg;
+
+	if (syscfg_wifi_get(&cfg) != ESP_OK)
+	{
+		return;
+	}
+
+	xSemaphoreTake(s_lock,portMAX_DELAY);
+	s_status.enabled=cfg.enabled;
+	s_status.provisioned=(cfg.ssid[0] != '\0');
+	snprintf(s_status.ssid,sizeof(s_status.ssid),"%s",cfg.ssid);
+	xSemaphoreGive(s_lock);
+
+	/*禁用/空配置->断开并返回IDLE*/
+	if (!cfg.enabled || cfg.ssid[0]=='\0')
+	{
+		s_suspend_auto = true;
+		esp_wifi_disconnect();
+		set_state(WIFI_MGR_STATE_IDLE);
+		return;
+	}
+	
+	wifi_config_t wc={0};
+	memcpy(wc.sta.ssid,cfg.ssid,sizeof(wc.sta.ssid));
+	memcpy(wc.sta.password,cfg.password,sizeof(wc.sta.password));
+	wc.sta.threshold.authmode = (cfg.password[0] == '\0') ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+
+	esp_err_t err = esp_wifi_set_config(WIFI_IF_STA,&wc);
+	if (err != ESP_OK)
+	{
+		ESP_LOGE(TAG,"apply:esp_wifi_set_config:%s",esp_err_to_name(err));
+		set_state(WIFI_MGR_STATE_ERROR);
+		return;
+	}
+
+	/*充值退避 -> 断开旧链接 -> DISCONNECT时间 -> schedule_reconnect -> 用新配置重连 */
+	s_retry_count=0;
+	s_backoff_ms=0;
+	s_suspend_auto=false;
+
+	 err = esp_wifi_disconnect();
+	if (err != ESP_OK)
+	{
+		do_connect();
+	}
+
+	esp_event_post(WIFI_MGR_EVENT,WIFI_MGR_EVENT_CONFIG_CHANGED,NULL,0,portMAX_DELAY);
+}
 /*--- worker:所有的主动动作都在这做---*/
 static void worker_task(void *arg)
 {
@@ -281,13 +336,33 @@ static void worker_task(void *arg)
 		case WIFI_CMD_DISCONNECT:  do_disconnect(cmd.arg);break;
 		case WIFI_CMD_STOP:        do_stop();             break;
 		case WIFI_CMD_RETRY:                              break;
+		case WIFI_CMD_APPLY:       do_apply();            break;
 		default:                                          break;
 		}
 	}
 	
 }
 
+esp_err_t wifi_mgr_apply_config(const syscfg_wifi_t *cfg)
+{
+	if (cfg == NULL)
+	{
+		return ESP_ERR_INVALID_ARG;
+	}
+	if (!s_inited)
+	{
+		return ESP_ERR_INVALID_STATE;
+	}
 
+	esp_err_t err = syscfg_wifi_set(cfg);//内含字段校验
+	if (err != ESP_OK)
+	{
+		return err;
+	}
+	wifi_cmd_t cmd = {.id = WIFI_CMD_APPLY};
+	return (xQueueSend(s_cmd_queue,&cmd,pdMS_TO_TICKS(100)) == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
+	
+}
 /*---Init---*/
 esp_err_t wifi_mgr_init(void)
 {
@@ -303,6 +378,17 @@ esp_err_t wifi_mgr_init(void)
 			return ESP_ERR_NO_MEM;
 		}
 	}
+
+	if (s_scan_lock == NULL)
+	{
+		s_scan_lock = xSemaphoreCreateMutex();
+		if (s_scan_lock == NULL)
+		{
+			return ESP_ERR_NO_MEM;
+		}
+		
+	}
+	
 	//初始化网络接口
 	esp_err_t err = esp_netif_init();
 	if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
@@ -426,5 +512,64 @@ esp_err_t wifi_mgr_get_status(wifi_mgr_status_t *out)
 	xSemaphoreTake(s_lock,portMAX_DELAY);
 	*out = s_status;
 	xSemaphoreGive(s_lock);
+	return ESP_OK;
+}
+
+/*---扫描---*/
+esp_err_t wifi_mgr_scan(uint32_t timeout_ms,wifi_mgr_ap_info_t *out,size_t max,size_t *count)
+{
+	if (out == NULL || count == NULL || max == 0)
+	{
+		return ESP_ERR_INVALID_ARG;
+	}
+	if (!s_inited || s_scan_lock ==NULL)
+	{
+		return ESP_ERR_INVALID_STATE;
+	}
+	if (timeout_ms == 0)
+	{
+		timeout_ms = CONFIG_WIFI_MGR_SCAN_TIMEOUT_MS;
+	}
+	(void)timeout_ms;
+
+	/*只允许一个扫描：拿不到锁=忙*/
+	if (xSemaphoreTake(s_scan_lock,0) != pdTRUE)
+	{
+		return ESP_ERR_INVALID_STATE;
+	}
+
+	wifi_scan_config_t scfg={0};
+	esp_err_t err = esp_wifi_scan_start(&scfg,true);/*阻塞到扫完*/
+	if (err != ESP_OK)
+	{
+		xSemaphoreGive(s_scan_lock);
+		return err;
+	}
+
+	uint16_t num = CONFIG_WIFI_MGR_SCAN_MAX_AP;
+	err = esp_wifi_scan_get_ap_records(&num,s_scan_recs);
+	if (err != ESP_OK)
+	{
+		xSemaphoreGive(s_scan_lock);
+		return err;
+	}
+	
+	size_t n = (num < max )?num : max;
+	for (size_t i = 0; i < n; i++)
+	{
+		memset(&out[i],0,sizeof(out[i]));
+		for (size_t j = 0; j < 32 && s_scan_recs[i].ssid[j] != '\0'; j++)
+		{
+			char c = (char)s_scan_recs[i].ssid[j];
+			out[i].ssid[j]=(c>=0x20 && c != 0x7F )? c : '?';
+		}
+		memcpy(out[i].bssid,s_scan_recs[i].bssid,6);//MAC
+		out[i].channel=s_scan_recs[i].primary;//信道
+		out[i].rssi=s_scan_recs[i].rssi;//信号强度
+		out[i].auth=(uint8_t)s_scan_recs[i].authmode;//加密认证方式
+	}
+	*count = n;
+
+	xSemaphoreGive(s_scan_lock);
 	return ESP_OK;
 }

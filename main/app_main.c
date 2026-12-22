@@ -81,7 +81,6 @@ void app_main(void)
 		}
 		
 	}
-	
 
 	/*7)app task*/
     BaseType_t ret = xTaskCreate(app_main_task, "app_main", CONFIG_MDK_APP_TASK_STACK_SIZE, NULL,
