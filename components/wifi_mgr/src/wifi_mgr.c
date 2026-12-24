@@ -8,6 +8,7 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_random.h"
+#include "wifi_mgr_at.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "sdkconfig.h"
@@ -465,6 +466,9 @@ esp_err_t wifi_mgr_init(void)
 	
 	
 	s_inited = true;
+#if CONFIG_WIFI_MGR_ATCMD_ENABLE
+	wifi_mgr_at_register();
+#endif
 	set_state(WIFI_MGR_STATE_IDLE);
 	ESP_LOGI(TAG,"initialized");
 	return ESP_OK;
@@ -511,6 +515,15 @@ esp_err_t wifi_mgr_get_status(wifi_mgr_status_t *out)
 	}
 	xSemaphoreTake(s_lock,portMAX_DELAY);
 	*out = s_status;
+	if (s_state == WIFI_MGR_STATE_CONNECTED || s_state == WIFI_MGR_STATE_ONLINE)
+	{
+		wifi_ap_record_t ap;
+		if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
+		{
+			out->rssi = ap.rssi;
+		}
+	}
+	
 	xSemaphoreGive(s_lock);
 	return ESP_OK;
 }
