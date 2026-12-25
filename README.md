@@ -40,6 +40,9 @@ ESP32-P4-MDK/
 │   ├── Kconfig.projbuild   # 应用级配置项
 │   └── idf_component.yml   # 应用依赖清单
 ├── components/             # 自研组件
+│   ├── atcmd/              # AT 命令通道（注册表 / 解析 / 应答 / URC）
+│   ├── syscfg/             # 系统配置持久化（syscfg 分区 + 双槽 + CRC32）
+│   ├── wifi_mgr/           # Wi-Fi STA 管理（状态机 / 重连 / 扫描 / AT 命令）
 │   └── mdk_bsp/            # 板级支持包（引脚、外设初始化）
 ├── managed_components/     # 组件管理器下载目录（不入库）
 ├── assets/                 # 原始图片/字体/UI 资源
