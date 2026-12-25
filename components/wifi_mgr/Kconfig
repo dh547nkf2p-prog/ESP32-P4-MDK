@@ -20,7 +20,7 @@ menu "Wi-Fi管理(wifi_mgr)"
 
 	config WIFI_MGR_RETRY_MAX_MS
 		int "重连最大间隔(ms)"
-		default 3000
+		default 30000
 
 	config WIFI_MGR_RETRY_JITTER_PCT
 		int "重连抖动百分比"

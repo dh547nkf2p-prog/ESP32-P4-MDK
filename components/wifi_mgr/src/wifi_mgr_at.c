@@ -24,7 +24,7 @@ static const char *TAG = "wifi_mgr_at";
 #define ERR_TIMEOUT        1008
 #define ERR_UNSUPPORTED     1009
 
-/*失败：先回+WIFI：ERR=<code>,text,再返回非OK->分十七会补一句ERROR*/
+/*失败：先回+WIFI：ERR=<code>,text,再返回非OK->补一句ERROR*/
 static esp_err_t fail(int code,const char *text)
 {
 	atcmd_reply("+WIFI: ERR=%d,%s",code,text);
@@ -350,7 +350,7 @@ static const atcmd_cmd_t s_cmd[]={
 	{"+WIFICONN",    cmd_wificonn,         "用已保存配置连接: AT+WIFICONN"},
 	{"+WIFIDISCONN", cmd_wifidisconn,         "断开并暂停自动重连 AT+WIFIDISCONN"},
 	{"+WIFISCAN",    cmd_wifiscan,         "扫描 AP: AT+WIFISCAN[=<秒>]"},
-	{"+WIFIRESET",   cmd_wifireset,         "恢复 WIFI 默认配置: AT+WIFISTAT?"},
+	{"+WIFIRESET",   cmd_wifireset,         "恢复 WIFI 默认配置: AT+WIFIRESET"},
 	{"+WIFISTAT",    cmd_wifistat,         "查询详细状态: AT+WIFISTAT?"},
 	{"+WIFIMAC",     cmd_wifimac,         "查询 STA MAC: AT+WIFIMAC?"},
 };
