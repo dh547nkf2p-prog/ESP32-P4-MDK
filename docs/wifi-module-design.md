@@ -688,7 +688,8 @@ components/syscfg/
 ├── include/syscfg/syscfg.h
 └── src/
     ├── syscfg.c                 # 分区读写、双槽选择、互斥
-    └── syscfg_codec.c           # 序列化/CRC/校验/迁移
+    ├── syscfg_codec.h           # 盘上格式（私有）
+    └── syscfg_codec.c           # 序列化/CRC/校验
 
 components/wifi_mgr/
 ├── CMakeLists.txt
@@ -697,9 +698,16 @@ components/wifi_mgr/
 ├── README.md
 ├── include/wifi_mgr/wifi_mgr.h
 └── src/
-    ├── wifi_mgr.c               # 初始化、worker、对外 API
-    ├── wifi_mgr_state.c         # 状态机、重连、事件
-    └── wifi_mgr_at.c            # AT 命令适配
+    ├── wifi_mgr.c               # 初始化、worker、状态机/重连、对外 API
+    ├── wifi_mgr_at.h            # AT 适配（私有）
+    └── wifi_mgr_at.c            # AT 命令 + URC
+
+test_apps/syscfg_test/           # syscfg_codec 单元测试（Unity）
+├── CMakeLists.txt
+└── main/
+    ├── CMakeLists.txt
+    ├── test_main.c
+    └── test_syscfg_codec.c
 ```
 
 修改：
