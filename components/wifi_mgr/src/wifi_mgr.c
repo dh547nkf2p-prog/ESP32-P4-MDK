@@ -44,6 +44,7 @@ static QueueHandle_t s_cmd_queue;
 static uint32_t s_retry_count;
 static uint32_t s_backoff_ms;
 static bool s_suspend_auto;
+static bool s_wifi_started;
 
 /*---状态名---*/
 const char* wifi_mgr_state_name(wifi_mgr_state_t state) {
@@ -185,6 +186,7 @@ static void do_start(void) {
         ESP_LOGE(TAG, "syscfg_wifi_get:%s", esp_err_to_name(err));
         return;
     }
+
     // 是否启用、联网、网络名称
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_status.enabled = cfg.enabled;
@@ -218,6 +220,7 @@ static void do_start(void) {
         set_state(WIFI_MGR_STATE_ERROR);
         return;
     }
+    s_wifi_started = true;
 
     s_suspend_auto = false;  // 允许自动重连
     s_retry_count = 0;
@@ -234,6 +237,7 @@ static void do_disconnect(bool suspend_auto) {
 static void do_stop(void) {
     esp_err_t err = esp_wifi_stop();
     if (err == ESP_OK) {
+        s_wifi_started = false;
         set_state(WIFI_MGR_STATE_STOPPED);
     } else {
         ESP_LOGW(TAG, "esp_wifi_stop:%s", esp_err_to_name(err));
@@ -281,6 +285,8 @@ static void do_apply(void) {
 
     if (s_state == WIFI_MGR_STATE_ONLINE || s_state == WIFI_MGR_STATE_CONNECTED) {
         esp_wifi_disconnect();
+    } else if (!s_wifi_started) {
+        do_start();
     } else {
         do_connect();
     }
