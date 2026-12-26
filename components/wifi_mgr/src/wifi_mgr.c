@@ -301,11 +301,13 @@ static void do_apply(void)
 	s_backoff_ms=0;
 	s_suspend_auto=false;
 
-	 err = esp_wifi_disconnect();
-	if (err != ESP_OK)
+	if (s_state == WIFI_MGR_STATE_ONLINE || s_state == WIFI_MGR_STATE_CONNECTED)
 	{
+		esp_wifi_disconnect();
+	}else{
 		do_connect();
 	}
+	
 
 	esp_event_post(WIFI_MGR_EVENT,WIFI_MGR_EVENT_CONFIG_CHANGED,NULL,0,portMAX_DELAY);
 }
