@@ -1,6 +1,6 @@
 dependencies:
   espressif/eppp_link:
-    component_hash: c1369b37f2b0b427b198ae14e07e7547d3da92b95fe4dc7f949e5de560b35f21
+    component_hash: 37eec7e7e8316f530a9e5a5531339bf2c297540f57b1c1135158579434db45e1
     dependencies:
     - name: espressif/esp_serial_slave_link
       registry_url: https://components.espressif.com
@@ -12,7 +12,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 1.1.6
+    version: 1.1.7
   espressif/esp_hosted:
     component_hash: 0dbfbec0c1cbb1bb854b16aa66457bb6b70debf677903134c769ef5874669803
     dependencies:
@@ -75,6 +75,6 @@ direct_dependencies:
 - espressif/esp_hosted
 - espressif/esp_wifi_remote
 - idf
-manifest_hash: eac71b1a217a46b5e4f92bfee275edcb102f91fb72d45a8dc802d5c13116fe21
+manifest_hash: fc47dac6b7df54d48f68ab4525645193b2b5ff3bc445cd7e3b18f64f6b26e19c
 target: esp32p4
 version: 3.0.0

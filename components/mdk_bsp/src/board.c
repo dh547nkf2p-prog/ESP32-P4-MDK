@@ -9,41 +9,40 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
 
-static const char *TAG = "mdk_bsp";
+static const char* TAG = "mdk_bsp";
 
 static bool s_inited = false;
 
-static const char *chip_model_name(esp_chip_model_t model)
-{
+static const char* chip_model_name(esp_chip_model_t model) {
     switch (model) {
-    case CHIP_ESP32:
-        return "ESP32";
-    case CHIP_ESP32S2:
-        return "ESP32-S2";
-    case CHIP_ESP32S3:
-        return "ESP32-S3";
-    case CHIP_ESP32C2:
-        return "ESP32-C2";
-    case CHIP_ESP32C3:
-        return "ESP32-C3";
-    case CHIP_ESP32C5:
-        return "ESP32-C5";
-    case CHIP_ESP32C6:
-        return "ESP32-C6";
-    case CHIP_ESP32H2:
-        return "ESP32-H2";
-    case CHIP_ESP32P4:
-        return "ESP32-P4";
-    default:
-        return "unknown";
+        case CHIP_ESP32:
+            return "ESP32";
+        case CHIP_ESP32S2:
+            return "ESP32-S2";
+        case CHIP_ESP32S3:
+            return "ESP32-S3";
+        case CHIP_ESP32C2:
+            return "ESP32-C2";
+        case CHIP_ESP32C3:
+            return "ESP32-C3";
+        case CHIP_ESP32C5:
+            return "ESP32-C5";
+        case CHIP_ESP32C6:
+            return "ESP32-C6";
+        case CHIP_ESP32H2:
+            return "ESP32-H2";
+        case CHIP_ESP32P4:
+            return "ESP32-P4";
+        default:
+            return "unknown";
     }
 }
 
-esp_err_t bsp_board_init(void)
-{
+esp_err_t bsp_board_init(void) {
     if (s_inited) {
         return ESP_OK;
     }
@@ -60,8 +59,7 @@ esp_err_t bsp_board_init(void)
     return ESP_OK;
 }
 
-void bsp_print_info(void)
-{
+void bsp_print_info(void) {
 #if CONFIG_MDK_BSP_PRINT_INFO_ON_BOOT
     esp_chip_info_t chip;
     esp_chip_info(&chip);
@@ -86,12 +84,21 @@ void bsp_print_info(void)
 #endif
 }
 
-const char *bsp_board_name(void)
-{
-    return CONFIG_MDK_BSP_BOARD_NAME;
-}
+const char* bsp_board_name(void) { return CONFIG_MDK_BSP_BOARD_NAME; }
 
-const char *bsp_app_version(void)
-{
-    return esp_app_get_description()->version;
+const char* bsp_app_version(void) { return esp_app_get_description()->version; }
+
+esp_err_t bsp_audio_pa_set(bool on) {
+    gpio_config_t cfg = {
+        .pin_bit_mask = 1ULL << BSP_AUDIO_PA_CTRL_GPIO,
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    esp_err_t err = gpio_config(&cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return gpio_set_level(BSP_AUDIO_PA_CTRL_GPIO, on ? 1 : 0);
 }

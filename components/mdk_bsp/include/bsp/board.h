@@ -22,10 +22,23 @@ esp_err_t bsp_board_init(void);
 void bsp_print_info(void);
 
 /** 当前板型名称，来自 menuconfig 的 CONFIG_MDK_BSP_BOARD_NAME。 */
-const char *bsp_board_name(void);
+const char* bsp_board_name(void);
 
 /** 固件版本号（app_desc.version）。 */
-const char *bsp_app_version(void);
+const char* bsp_app_version(void);
+
+/*---音频codec(ES8311)板级引脚---*/
+#define BSP_AUDIO_I2C_SCL_GPIO 8
+#define BSP_AUDIO_I2C_SDA_GPIO 7
+#define BSP_AUDIO_I2S_MCLK_GPIO 13
+#define BSP_AUDIO_I2S_BCLK_GPIO 12
+#define BSP_AUDIO_I2S_WS_GPIO 10
+#define BSP_AUDIO_I2S_DOUT_GPIO 9 /*ESP32-P4 -> ES8311 DSDIN */
+#define BSP_AUDIO_I2S_DIN_GPIO 11 /*ES8311 ASDOUT -> ESP32-P4*/
+#define BSP_AUDIO_PA_CTRL_GPIO 53 /* NS4150B CTRL,高 = 使能*/
+
+/*---功放使能(GPIO53): on=true 打开*/
+esp_err_t bsp_audio_pa_set(bool on);
 
 #ifdef __cplusplus
 }

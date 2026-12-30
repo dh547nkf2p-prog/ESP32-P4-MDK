@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "wifi_mgr/wifi_mgr.h"
+#include "audio/audio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -73,6 +74,11 @@ void app_main(void) {
         if (st_err != ESP_OK) {
             ESP_LOGW(TAG, "wifi_mgr_start failed:%s", esp_err_to_name(st_err));
         }
+    }
+
+    /* 音频A1自检 */
+    if (audio_codec_i2c_init() == ESP_OK) {
+        audio_codec_i2c_selftest();
     }
 
     /*7)app task*/

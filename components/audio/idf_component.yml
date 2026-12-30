@@ -1,0 +1,4 @@
+version: "0.1.0"
+description: 音频管理(ES8311 codec + I2S环回)
+dependencies:
+  idf: ">=6.1"

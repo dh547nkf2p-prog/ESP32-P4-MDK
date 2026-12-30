@@ -1,0 +1,5 @@
+menu "音频(audio)"
+	config AUDIO_ENABLE
+		bool "启用音频模块"
+		default y
+endmenu
